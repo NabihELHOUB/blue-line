@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Blue Line">
+<meta name="theme-color" content="#DFE3E6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181D" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex, nofollow">
+<title>Blue Line</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/icone-180.png">
+<link rel="icon" type="image/png" href="img/icone-180.png">
+<link rel="stylesheet" href="styles.css?v=20261227172934">
+</head>
+<body>
+<nav id="nav" aria-label="Navigation">
+  <button data-o="jour"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 3v3h6V3M9 12h6M9 16h4"/></svg>Aujourd'hui</button>
+  <button data-o="plan"><svg viewBox="0 0 24 24"><path d="M4 20C4 12 20 14 20 4M4 20h.01M20 4h.01"/></svg>Parcours</button>
+  <button data-o="mots"><svg viewBox="0 0 24 24"><path d="M4 7h12v12H4zM8 7V4h12v12h-4"/></svg>Mots<i id="n-mots" hidden></i></button>
+  <button data-o="bilan"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Progrès</button>
+</nav>
+<main id="vue"></main>
+<dialog id="etape" aria-label="Étape"></dialog>
+<dialog id="feuille" aria-label="Panneau"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="qr.js?v=20261227172934"></script>
+<script src="conj.js?v=20261227172934"></script>
+<script src="data.js?v=20261227172934"></script>
+<script src="app.js?v=20261227172934"></script>
+</body>
+</html>
