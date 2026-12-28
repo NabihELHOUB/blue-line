@@ -269,8 +269,13 @@ function ouvrir(p, i, e) {
   if (e === 'out') montrerVoix(s, $('.voix', d));
   tic();
 }
-const pageEcoute = (s, c) => `<div class="pile"><div id="ecran"></div><div class="choix"><button data-a="st" data-v="0" aria-pressed="false">Sans sous-titres</button><button data-a="st" data-v="1" aria-pressed="true">Sous-titres anglais</button></div></div>
-  <div><h2>${courte(s) ? 'Une vidéo suffit' : 'Regarde la première deux fois'}</h2><p class="gris">D’abord sans sous-titres, puis avec. Les autres une seule fois. Du temps en plus ? Prends ce que tu aimes, en anglais.</p><div>${c.v.map((x, n) => `<button class="rang" data-a="video" data-n="${n}"><span class="n">${n + 1}</span><span><b>${esc(x[2])}</b><small>${esc(x[3])}</small></span><span class="puce">${x[1]} min</span></button>`).join('')}</div></div>
+// Passages : 'pod' = on peut faire autre chose, 'conc' = assis, on note. À la fin de chaque vidéo, l'appli s'arrête et le dit à voix haute.
+const passages = (s, c) => courte(s) ? [{ v: 0, m: 'conc' }] : [{ v: 0, m: 'pod' }, { v: 0, m: 'conc' }, ...c.v.slice(1).map((_, n) => ({ v: n + 1, m: 'pod' }))];
+const MODES = { pod: ['Podcast', 'Tu peux ranger, cuisiner, marcher. Ça s’arrête tout seul à la fin.'], conc: ['Concentré', 'Assieds-toi. Mets pause et note 3 phrases que tu n’aurais pas su dire.'] };
+const pasFaits = s => get('pas:' + s, []);
+const listePas = (s, c) => passages(s, c).map((x, n) => { const v = c.v[x.v], ok = pasFaits(s).includes(n); return `<button class="rang ${ok ? 'ok' : n === ouvert.pi ? 'ici' : ''}" data-a="video" data-n="${n}"><span class="n">${n + 1}</span><span><b>${MODES[x.m][0]}${x.v === 0 && x.m === 'conc' && n ? ', la même vidéo' : ''}</b><small>${esc(v[2])}</small></span><span class="puce">${ok ? 'Fait' : v[1] + ' min'}</span></button>`; }).join('');
+const pageEcoute = (s, c) => `<div class="pile"><div id="mode" class="bloc"></div><div id="ecran"></div><div class="choix"><button data-a="st" data-v="0">Sans sous-titres</button><button data-a="st" data-v="1">Sous-titres anglais</button></div></div>
+  <div><h2>${courte(s) ? 'Une vidéo suffit' : 'Dans cet ordre'}</h2><div id="passages"></div><p class="gris">Du temps en plus ? Prends ce que tu aimes, en anglais.</p></div>
   <div class="pile"><h2>Vole 3 phrases</h2><p class="gris">Celles que tu aimerais savoir sortir. Elles servent à l’étape suivante.</p>${[0, 1, 2].map(n => `<textarea rows="1" data-ph="${n}" aria-label="Phrase ${n + 1}" autocapitalize="sentences" lang="en">${esc(get('ph:' + s, [])[n] || '')}</textarea>`).join('')}<button class="btn fin" data-a="mot">Ajouter un mot à ma boîte</button></div>`;
 const pageRepere = (s, c) => `<div class="pile"><h2>Trouve la règle</h2><ul class="phrases" lang="en">${c.s.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p><b>${esc(c.q)}</b></p><textarea rows="2" data-txt="txt:${s}:regle" placeholder="Ma règle, avec mes mots">${esc(get('txt:' + s + ':regle', ''))}</textarea><details class="regle"><summary>Voir la réponse</summary><p>${c.r}</p></details></div>
   <div class="pile"><h2>Entraîne-toi</h2><div id="exo" class="bloc"></div></div>
@@ -280,9 +285,40 @@ const pageParle = (s, c) => `<div class="pile"><h2>Répète en décalé, ${court
   <div class="pile"><h2>Ta mission</h2><p class="mission">${esc(c.o)}</p><p class="gris">Place au moins 3 de ces expressions :</p><p lang="en"><b>${c.p.map(x => esc(x[0])).join(' &nbsp;/&nbsp; ')}</b></p>${magneto()}</div>
   <div class="pile"><h2>Fais-toi corriger</h2><p class="gris">Touche le micro du clavier et redis ton texte, ou écris 5 phrases.</p><textarea rows="5" data-txt="txt:${s}:prod" lang="en" placeholder="So, basically…">${esc(get('txt:' + s + ':prod', ''))}</textarea>${boutonPrompt(2, 'Copier le prompt 2 : corrige-moi')}${boutonPrompt(3, 'Copier le prompt 3 : jeu de rôle')}<a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Ouvrir Claude</a></div>`;
 const magneto = () => `<div class="rec"><button class="rond" data-a="rec" aria-label="Enregistrer"></button><span class="rec-t">Touche et parle</span></div><div class="voix pile"></div>`;
+function choisirPas(n) { const x = passages(ouvert.s, ouvert.c)[n]; ouvert.pi = n; ouvert.vi = x.v; ouvert.st = x.m === 'conc'; montrerPas(); }
+function montrerPas() {
+  const { s, c, pi } = ouvert, x = passages(s, c)[pi]; $('#passages').innerHTML = listePas(s, c);
+  $('#mode').innerHTML = `<h3>${pi + 1}. ${MODES[x.m][0]}</h3><p>${MODES[x.m][1]}</p>`;
+  $$('[data-a=st]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === '1') === ouvert.st));
+}
+function annoncer(t) { if (!window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; const v = speechSynthesis.getVoices().find(x => x.lang === 'fr-FR' && /Thomas|Audrey|Google/.test(x.name)); if (v) u.voice = v; speechSynthesis.speak(u); }
+function finVideo() {
+  const { s, c, pi } = ouvert, l = passages(s, c); arreter(); tic();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
+  const faits = [...new Set([...pasFaits(s), pi])]; set('pas:' + s, faits);
+  const suiv = l.findIndex((_, n) => !faits.includes(n)); let titre, texte;
+  if (suiv < 0) { titre = 'Écoute terminée'; texte = 'Note tes 3 phrases plus bas, puis touche « C’est fait ».'; annoncer('Écoute terminée. Note tes trois phrases, puis passe à la suite.'); }
+  else { const x = l[suiv], conc = x.m === 'conc'; choisirPas(suiv); titre = conc ? 'Stop. Maintenant, concentre-toi' : 'Stop. Tu peux te relâcher'; texte = MODES[x.m][1];
+    annoncer(conc ? 'Stop. Le mode podcast est fini. Assieds-toi devant l’écran : maintenant, tu te concentres.' : 'Stop. La vidéo est finie. La suivante, tu peux l’écouter en mode podcast.'); }
+  $('#mode').innerHTML = ''; $('#mode').hidden = true;
+  $('#ecran').innerHTML = `<div class="bloc pile" role="status"><h2>${titre}</h2><p>${texte}</p><p class="gris">Le chrono est en pause.</p>${suiv < 0 ? '' : `<button class="btn go" data-a="lire">Lancer : ${MODES[l[suiv].m][0].toLowerCase()}, ${c.v[l[suiv].v][1]} min</button>`}</div>`;
+  $('#etape').scrollTo({ top: 0 });
+}
+// Le lecteur YouTube prévient par message quand la vidéo est finie (état 0).
+addEventListener('message', e => {
+  if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || !ouvert) return;
+  const cadre = $('iframe.video'); if (!cadre || e.source !== cadre.contentWindow) return;
+  let d; try { d = JSON.parse(e.data); } catch (x) { return; }
+  cadre.dataset.lie = 1; if (d.event === 'infoDelivery' && d.info?.duration) cadre.dataset.duree = d.info.duration;
+  const etat = d.event === 'onStateChange' ? d.info : d.info?.playerState;
+  if (etat === 1) cadre.dataset.joue = 1;
+  if (etat === 0 && cadre.dataset.joue) finVideo();
+});
+setInterval(() => { const c = $('iframe.video'); if (c && !c.dataset.lie) c.contentWindow.postMessage('{"event":"listening","id":"bl","channel":"widget"}', 'https://www.youtube-nocookie.com'); }, 700);
 function video() {
+  $('#mode').hidden = false; montrerPas();
   const x = ouvert.c.v[ouvert.vi];
-  $('#ecran').innerHTML = navigator.onLine ? `<iframe class="video" src="https://www.youtube-nocookie.com/embed/${x[0]}?autoplay=1&playsinline=1&rel=0&hl=en&cc_lang_pref=en&cc_load_policy=${ouvert.st ? 1 : 0}" title="${esc(x[2])}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>` : '<p class="bloc">Pas de réseau : la vidéo attendra. L’étape « Repère » marche hors ligne.</p>';
+  $('#ecran').innerHTML = navigator.onLine ? `<iframe class="video" src="https://www.youtube-nocookie.com/embed/${x[0]}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}&autoplay=1&playsinline=1&rel=0&hl=en&cc_lang_pref=en&cc_load_policy=${ouvert.st ? 1 : 0}" title="${esc(x[2])}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>` : '<p class="bloc">Pas de réseau : la vidéo attendra. L’étape « Repère » marche hors ligne.</p>';
 }
 const vignette = () => { const x = ouvert.c.v[ouvert.vi]; $('#ecran').innerHTML = `<button class="video" data-a="lire" aria-label="Lire ${esc(x[2])}"><img src="https://i.ytimg.com/vi/${x[0]}/hqdefault.jpg" alt=""></button>`; };
 function exo() {
@@ -337,14 +373,14 @@ const ici = el => { const h = el.closest('[data-p]'); return [h.dataset.p, +h.da
 const A = {
   onglet: b => { onglet = b.dataset.o; afficher(); window.scrollTo(0, 0); },
   partir: () => { reglage({ debut: auj() }); afficher(); }, resprint: () => { reglage({ debut: auj(), n: cfg().n + 1 }); afficher(); },
-  etape: b => { const [p, i] = ici(b); ouvrir(p, i, b.dataset.e); if (b.dataset.e === 'in') vignette(); },
+  etape: b => { const [p, i] = ici(b); ouvrir(p, i, b.dataset.e); if (b.dataset.e === 'in') { const n = passages(ouvert.s, ouvert.c).findIndex((_, n) => !pasFaits(ouvert.s).includes(n)); choisirPas(Math.max(0, n)); vignette(); } },
   court: b => { const [p, i] = ici(b); set('court:' + sid(p, i), b.dataset.v === '1'); afficher(); },
   jour: b => ficheJour(+b.dataset.i), quitter,
   chrono: () => { chrono && chrono.s === ouvert.s && chrono.e === ouvert.e ? arreter() : lancer(ouvert.s, ouvert.e); tic(); },
   plus15: () => { ajouter(ouvert.s, ouvert.e, 900); tic(); toast('15 min ajoutées'); },
   fini: () => { const { s, e, c } = ouvert; set('ok:' + s + ':' + e, 1); if (e === 'pat') c.p.forEach(x => { const k = 'w:' + cle(x[0]); if (!get(k, null)) set(k, { n: 0, d: plus(auj(), 1) }); }); quitter(); },
-  lire: () => { if (!chrono) lancer(ouvert.s, ouvert.e); video(); tic(); },
-  video: b => { ouvert.vi = +b.dataset.n; A.lire(); $('#etape').scrollTo({ top: 0 }); },
+  lire: () => { window.speechSynthesis?.cancel(); if (!chrono) lancer(ouvert.s, ouvert.e); video(); tic(); },
+  video: b => { choisirPas(+b.dataset.n); A.lire(); $('#etape').scrollTo({ top: 0 }); },
   st: b => { ouvert.st = b.dataset.v === '1'; $$('[data-a=st]').forEach(x => x.setAttribute('aria-pressed', x === b)); if ($('iframe.video')) video(); },
   encore: () => { ouvert.ex = exercices(ouvert.c.k, 10); ouvert.x = ouvert.b = 0; exo(); },
   lecon: b => lecon(b.dataset.k), dire: b => parler(b.dataset.t),
